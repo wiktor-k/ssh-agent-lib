@@ -13,8 +13,8 @@ where
     T::Error: std::fmt::Display,
 {
     let serialized = std::fs::read(path)?;
-    let mut bytes: &[u8] = &serialized;
-    let message = T::decode(&mut bytes)?;
+    let bytes: &[u8] = &serialized;
+    let message = T::decode(&mut ssh_encoding::Decoder::from_bytes(bytes)?)?;
     eprintln!("Message: {message:#?}");
     if let Some(expected) = expected {
         eprintln!("Expected: {expected:#?}");

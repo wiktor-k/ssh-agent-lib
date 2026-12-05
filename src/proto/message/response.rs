@@ -1,5 +1,5 @@
 //! SSH agent protocol response messages.
-use ssh_encoding::{CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 use ssh_key::Signature;
 
 use super::{Extension, Identity};
@@ -66,7 +66,7 @@ impl Response {
 impl Decode for Response {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let message_type = u8::decode(reader)?;
 
         match message_type {
