@@ -85,14 +85,15 @@ fn unknown_request_type_replies_failure_and_keeps_connection_open() {
         .expect("agent must reply instead of closing the connection");
 
     // The response must be an SSH_AGENT_FAILURE (message type 5) with no body.
-    let mut rest = &response[..];
-    let decoded = Response::decode(&mut rest).unwrap();
+    let rest = &response[..];
+    let decoded = Response::decode(&mut ssh_encoding::Decoder::from_bytes(rest).unwrap()).unwrap();
     assert_eq!(decoded, Response::Failure);
     assert_eq!(response[0], 5, "expected SSH_AGENT_FAILURE (5)");
 
     // At the protocol level, the unknown request must decode into a
     // `Request::Unknown` which retains the message type byte *and* the body.
-    let decoded = Request::decode(&mut &request_body[..]).unwrap();
+    let decoded =
+        Request::decode(&mut ssh_encoding::Decoder::from_bytes(&request_body).unwrap()).unwrap();
     let Request::Unknown {
         message_type,
         payload,
@@ -113,8 +114,8 @@ fn unknown_request_type_replies_failure_and_keeps_connection_open() {
     Request::RequestIdentities.encode(&mut request).unwrap();
     let response = raw_roundtrip(&mut stream, &request)
         .expect("connection must remain open after an unknown request type");
-    let mut rest = &response[..];
-    let decoded = Response::decode(&mut rest).unwrap();
+    let rest = &response[..];
+    let decoded = Response::decode(&mut ssh_encoding::Decoder::from_bytes(rest).unwrap()).unwrap();
     assert!(matches!(decoded, Response::IdentitiesAnswer(_)));
 
     stream.shutdown(Shutdown::Both).unwrap();

@@ -26,7 +26,7 @@
 use std::io::{Read, Write};
 
 use byteorder::{BigEndian, ByteOrder};
-use ssh_encoding::{Decode, Encode};
+use ssh_encoding::{Decode, Decoder, Encode};
 use ssh_key::Signature;
 
 use crate::{
@@ -69,7 +69,7 @@ impl<S: Read + Write> Client<S> {
         bytes.resize(len, 0);
         self.stream.read_exact(&mut bytes)?;
 
-        Response::decode(&mut &bytes[..])
+        Response::decode(&mut Decoder::from_bytes(&bytes)?)
     }
 
     /// Request a list of keys managed by this session.

@@ -5,7 +5,7 @@ mod constrained;
 pub use constrained::*;
 use secrecy::ExposeSecret as _;
 use secrecy::SecretString;
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use super::PrivateCredential;
 use crate::proto::PublicCredential;
@@ -25,7 +25,7 @@ pub struct AddIdentity {
 impl Decode for AddIdentity {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let credential = PrivateCredential::decode(reader)?;
 
         Ok(Self { credential })
@@ -62,7 +62,7 @@ pub struct SmartcardKey {
 impl Decode for SmartcardKey {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let id = String::decode(reader)?;
         let pin = String::decode(reader)?.into();
 
@@ -107,7 +107,7 @@ pub struct RemoveIdentity {
 impl Decode for RemoveIdentity {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let credential = reader.read_prefixed(PublicCredential::decode)?;
 
         Ok(Self { credential })
