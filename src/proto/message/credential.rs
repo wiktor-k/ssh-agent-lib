@@ -2,7 +2,7 @@
 
 use std::str::FromStr as _;
 
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 use ssh_key::public::KeyData;
 use ssh_key::{certificate::Certificate, private::KeypairData, Algorithm};
 
@@ -46,7 +46,7 @@ pub enum PrivateCredential {
 impl Decode for PrivateCredential {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let alg = String::decode(reader)?;
         let cert_alg = Algorithm::new_certificate(&alg);
 
@@ -139,7 +139,7 @@ impl PublicCredential {
 impl Decode for PublicCredential {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> core::result::Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> core::result::Result<Self, Self::Error> {
         // FIXME: This needs to be rewritten using Certificate::decode_as when ssh-key 0.7.0 hits stable, see: https://github.com/wiktor-k/ssh-agent-lib/pull/85#issuecomment-3751946208
         let alg = String::decode(reader)?;
 
@@ -151,10 +151,10 @@ impl Decode for PublicCredential {
         buf.extend_from_slice(&tail);
 
         if Algorithm::new_certificate(&alg).is_ok() {
-            let cert = Certificate::decode(&mut &buf[..])?;
+            let cert = Certificate::decode(&mut Decoder::from_bytes(&buf)?)?;
             Ok(Self::Cert(Box::new(cert)))
         } else {
-            let key = KeyData::decode(&mut &buf[..])?;
+            let key = KeyData::decode(&mut Decoder::from_bytes(&buf)?)?;
             Ok(Self::Key(key))
         }
     }

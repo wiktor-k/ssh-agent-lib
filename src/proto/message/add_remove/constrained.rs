@@ -1,4 +1,4 @@
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 use ssh_key::Error as KeyError;
 
 use crate::proto::{AddIdentity, Error, Extension, Result, SmartcardKey, Unparsed};
@@ -33,7 +33,7 @@ pub enum KeyConstraint {
 impl Decode for KeyConstraint {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let constraint_type = u8::decode(reader)?;
         // see: https://www.ietf.org/archive/id/draft-miller-ssh-agent-12.html#section-5.2
         Ok(match constraint_type {
@@ -105,7 +105,7 @@ pub struct AddIdentityConstrained {
 impl Decode for AddIdentityConstrained {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let identity = AddIdentity::decode(reader)?;
         let mut constraints = vec![];
 
@@ -158,7 +158,7 @@ pub struct AddSmartcardKeyConstrained {
 impl Decode for AddSmartcardKeyConstrained {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let key = SmartcardKey::decode(reader)?;
         let mut constraints = vec![];
 

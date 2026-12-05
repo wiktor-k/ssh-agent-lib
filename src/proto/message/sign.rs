@@ -1,6 +1,6 @@
 //! Signature request with data to be signed with a key in an agent.
 
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use super::PublicCredential;
 use crate::proto::{Error, Result};
@@ -26,7 +26,7 @@ pub struct SignRequest {
 impl Decode for SignRequest {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let pubkey = reader.read_prefixed(PublicCredential::decode)?;
         let data = Vec::decode(reader)?;
         let flags = u32::decode(reader)?;
