@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use ssh_encoding::{Decode, Encode, Reader, Writer};
+use ssh_encoding::{Decode, Decoder, Encode, Reader, Writer};
 use ssh_key::{
     private::{self, DsaPrivateKey, Ed25519Keypair, RsaPrivateKey},
     Algorithm, EcdsaCurve, Error, Result,
@@ -49,7 +49,7 @@ impl PartialEq for EcdsaPrivateKey {
 }
 
 impl EcdsaPrivateKey {
-    fn decode_as(reader: &mut impl Reader, curve: EcdsaCurve) -> Result<Self> {
+    fn decode_as(reader: &mut Decoder<impl Reader>, curve: EcdsaCurve) -> Result<Self> {
         match curve {
             EcdsaCurve::NistP256 => {
                 private::EcdsaPrivateKey::<32>::decode(reader).map(Self::NistP256)
@@ -103,7 +103,7 @@ pub enum PrivateKeyData {
 
 impl PrivateKeyData {
     /// Decode [`PrivateKeyData`] for the specified algorithm.
-    pub fn decode_as(reader: &mut impl Reader, algorithm: Algorithm) -> Result<Self> {
+    pub fn decode_as(reader: &mut Decoder<impl Reader>, algorithm: Algorithm) -> Result<Self> {
         match algorithm {
             Algorithm::Dsa => DsaPrivateKey::decode(reader).map(Self::Dsa),
             Algorithm::Ecdsa { curve } => {
@@ -154,10 +154,14 @@ impl ConstantTimeEq for PrivateKeyData {
     fn ct_eq(&self, other: &Self) -> Choice {
         // Note: constant-time with respect to key *data* comparisons, not algorithms
         match (self, other) {
-            (Self::Dsa(a), Self::Dsa(b)) => a.ct_eq(b),
+            // ssh-key 0.7 dropped `subtle::ConstantTimeEq` on its key types in
+            // favour of crypto-bigint's `CtEq`; their `PartialEq` remains
+            // constant-time internally, so compare through it. `EcdsaPrivateKey`
+            // is ssh-agent-lib's own type and still carries a `ConstantTimeEq`.
+            (Self::Dsa(a), Self::Dsa(b)) => Choice::from((a == b) as u8),
             (Self::Ecdsa(a), Self::Ecdsa(b)) => a.ct_eq(b),
-            (Self::Ed25519(a), Self::Ed25519(b)) => a.ct_eq(b),
-            (Self::Rsa(a), Self::Rsa(b)) => a.ct_eq(b),
+            (Self::Ed25519(a), Self::Ed25519(b)) => Choice::from((a.private == b.private) as u8),
+            (Self::Rsa(a), Self::Rsa(b)) => Choice::from((a == b) as u8),
             #[allow(unreachable_patterns)]
             _ => Choice::from(0),
         }

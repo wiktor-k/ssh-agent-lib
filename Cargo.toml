@@ -10,7 +10,7 @@ authors = [
 ]
 repository = "https://github.com/wiktor-k/ssh-agent-lib"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.88"
 keywords = ["ssh", "agent", "authentication", "openssh", "async"]
 categories = ["authentication", "cryptography", "encoding", "network-programming", "parsing"]
 exclude = [".github"]
@@ -26,11 +26,11 @@ log = { version = "0.4", optional = true }
 tokio = { version = "1", optional = true, features = ["rt", "net", "time"] }
 tokio-util = { version = "0.7", optional = true, features = ["codec"] }
 service-binding = { version = "^3", optional = true }
-ssh-encoding = { version = "0.2" }
-ssh-key = { version = "0.6", features = ["crypto", "alloc"] }
+ssh-encoding = "0.4"
+ssh-key = { version = "0.7", features = ["crypto", "alloc"] }
 thiserror = "2"
 subtle = { version = "2", default-features = false }
-signature = { version = "2", features = ["alloc"] }
+signature = { version = "3", features = ["alloc"] }
 secrecy = "0.10"
 
 [features]
@@ -40,14 +40,13 @@ agent = ["futures", "log", "tokio", "async-trait", "codec", "service-binding"]
 
 [dev-dependencies]
 env_logger = "0.11.11"
-rand = "0.8"
-rsa = { version = "0.9.10", features = ["sha2", "sha1"] }
+rand = "0.10"
+rsa = { version = "0.10", features = ["sha1"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
-sha1 = { version = "0.10.7", default-features = false, features = ["oid"] }
+sha1 = { version = "0.11", default-features = false }
 testresult = "0.4.1"
 hex-literal = "0.4.1"
-ssh-key = { version = "0.6.7", features = ["p256", "rsa"] }
-p256 = { version = "0.13.2" }
+ssh-key = { version = "0.7", features = ["p256", "rsa"] }
 const-str = "0.5.7"
 rstest = "0.26.1"
 clap = { version = "4.5.61", features = ["derive"] }
