@@ -3,7 +3,7 @@
 //! Includes extension message definitions from:
 //! - [OpenSSH `PROTOCOL.agent`](https://github.com/openssh/openssh-portable/blob/cbbdf868bce431a59e2fa36ca244d5739429408d/PROTOCOL.agent)
 
-use ssh_encoding::{CheckedSum, Decode, Encode, Error as EncodingError, Reader, Writer};
+use ssh_encoding::{CheckedSum, Decode, Decoder, Encode, Error as EncodingError, Reader, Writer};
 use ssh_key::public::KeyData;
 
 use super::KeyConstraintExtension;
@@ -29,7 +29,7 @@ pub struct RestrictDestination {
 impl Decode for RestrictDestination {
     type Error = crate::proto::error::ProtoError;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let mut constraints = Vec::new();
         while !reader.is_finished() {
             constraints.push(reader.read_prefixed(DestinationConstraint::decode)?);
@@ -78,7 +78,7 @@ pub struct HostTuple {
 impl Decode for HostTuple {
     type Error = crate::proto::error::ProtoError;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let username = String::decode(reader)?;
         let hostname = String::decode(reader)?;
         let _reserved = String::decode(reader)?;
@@ -141,7 +141,7 @@ pub struct DestinationConstraint {
 impl Decode for DestinationConstraint {
     type Error = crate::proto::error::ProtoError;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let from = reader.read_prefixed(HostTuple::decode)?;
         let to = reader.read_prefixed(HostTuple::decode)?;
         let _reserved = String::decode(reader)?;
@@ -189,7 +189,7 @@ pub struct KeySpec {
 impl Decode for KeySpec {
     type Error = crate::proto::error::ProtoError;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let keyblob = reader.read_prefixed(KeyData::decode)?;
         Ok(Self {
             keyblob,
@@ -229,9 +229,9 @@ mod tests {
     {
         let mut buf: Vec<u8> = vec![];
         msg.encode(&mut buf)?;
-        let mut re_encoded = &buf[..];
+        let re_encoded = &buf[..];
 
-        let msg2 = T::decode(&mut re_encoded)?;
+        let msg2 = T::decode(&mut ssh_encoding::Decoder::from_bytes(re_encoded)?)?;
         assert_eq!(msg, msg2);
 
         Ok(())
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn parse_destination_constraint() -> TestResult {
-        let mut msg = &hex!(
+        let msg = &hex!(
             "                                    00
             0002 6f00 0000 0c00 0000 0000 0000 0000
             0000 0000 0002 5700 0000 0000 0000 0a67
@@ -283,13 +283,14 @@ mod tests {
             0000"
         )[..];
 
-        let destination_constraint = RestrictDestination::decode(&mut msg)?;
+        let destination_constraint =
+            RestrictDestination::decode(&mut ssh_encoding::Decoder::from_bytes(msg)?)?;
         eprintln!("Destination constraint: {destination_constraint:?}");
 
         round_trip(destination_constraint)?;
 
         #[rustfmt::skip]
-        let mut buffer: &[u8] = const_str::concat_bytes!(
+        let buffer: &[u8] = const_str::concat_bytes!(
             [0, 0, 0, 110], //
             [0, 0, 0, 12], //from:
             [0, 0, 0, 0], //username
@@ -310,19 +311,21 @@ mod tests {
             [0, 0, 0, 0], // reserved, not in the spec, authfd.c:495
         );
 
-        let destination_constraint = RestrictDestination::decode(&mut buffer)?;
+        let destination_constraint =
+            RestrictDestination::decode(&mut ssh_encoding::Decoder::from_bytes(buffer)?)?;
         eprintln!("Destination constraint: {destination_constraint:?}");
 
         round_trip(destination_constraint)?;
 
-        let mut buffer: &[u8] = &[
+        let buffer: &[u8] = &[
             0, 0, 0, 102, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 78, 0, 0, 0, 0,
             0, 0, 0, 10, 103, 105, 116, 104, 117, 98, 46, 99, 111, 109, 0, 0, 0, 0, 0, 0, 0, 51, 0,
             0, 0, 11, 115, 115, 104, 45, 101, 100, 50, 53, 53, 49, 57, 0, 0, 0, 32, 227, 42, 170,
             121, 21, 206, 185, 180, 73, 209, 186, 80, 234, 42, 40, 187, 26, 110, 1, 249, 11, 218,
             36, 90, 45, 29, 135, 105, 125, 24, 162, 101, 0, 0, 0, 0, 0,
         ];
-        let destination_constraint = RestrictDestination::decode(&mut buffer)?;
+        let destination_constraint =
+            RestrictDestination::decode(&mut ssh_encoding::Decoder::from_bytes(buffer)?)?;
         eprintln!("Destination constraint: {destination_constraint:?}");
 
         round_trip(destination_constraint)?;

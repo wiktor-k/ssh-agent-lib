@@ -1,6 +1,6 @@
 //! Container for SSH agent protocol extension messages
 
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use crate::proto::{
     extension::{KeyConstraintExtension, MessageExtension},
@@ -11,7 +11,7 @@ use crate::proto::{
 ///
 /// This structure is sent as part of a [`Request::Extension`](super::Request::Extension) (`SSH_AGENT_EXTENSION_RESPONSE`) message.
 ///
-/// Described in [draft-miller-ssh-agent-14 § 3.8](https://www.ietf.org/archive/id/draft-miller-ssh-agent-14.html#section-3.8).
+/// Described in [RFC9987 § 5.8](https://www.rfc-editor.org/rfc/rfc9987.html#section-5.8).
 #[derive(Clone, PartialEq, Debug)]
 pub struct Extension {
     /// Indicates the type of the extension message (as a UTF-8 string)
@@ -94,14 +94,10 @@ impl Extension {
 impl Decode for Extension {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let name = String::decode(reader)?;
-        let mut details = vec![0; reader.remaining_len()];
-        reader.read(&mut details)?;
-        Ok(Self {
-            name,
-            details: details.into(),
-        })
+        let details = Unparsed::decode(reader)?;
+        Ok(Self { name, details })
     }
 }
 

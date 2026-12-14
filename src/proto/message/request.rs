@@ -1,10 +1,10 @@
 //! SSH agent protocol request messages.
 
-use ssh_encoding::{CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use super::{
     AddIdentity, AddIdentityConstrained, AddSmartcardKeyConstrained, Extension, RemoveIdentity,
-    SignRequest, SmartcardKey,
+    SignRequest, SmartcardKey, Unparsed,
 };
 use crate::proto::{Error, Result};
 
@@ -12,8 +12,9 @@ use crate::proto::{Error, Result};
 ///
 /// These message types are sent from a client *to* an agent.
 ///
-/// Described in [draft-miller-ssh-agent-14 § 3](https://www.ietf.org/archive/id/draft-miller-ssh-agent-14.html#section-3).
+/// Described in [RFC9987 § 5](https://www.rfc-editor.org/rfc/rfc9987.html#section-5).
 #[derive(Clone, PartialEq, Debug)]
+#[non_exhaustive]
 pub enum Request {
     /// Request a list of all identities (public key/certificate & comment)
     /// from an agent
@@ -57,13 +58,43 @@ pub enum Request {
     /// Send a vendor-specific message via the agent protocol,
     /// identified by an *extension type*.
     Extension(Extension),
+
+    /// A request message of an unknown type, capturing the message type,
+    /// and a generic [`Unparsed`] payload blob.
+    ///
+    /// In other words, this is a fallback for message numbers that the
+    /// "SSH Agent Protocol Message Type Numbers" Registry ([RFC9987 § 9.2]) defines as:
+    /// * `Reserved` (1-4, 7-10, 15-16, and 24 (inclusive)),
+    ///   * Notably (per [RFC9987 § 8.1.1]), this covers pre-RFC "legacy"
+    ///     (i.e. SSHv1 agent protocol) message types.
+    /// * `Private Use` (240-255), or
+    /// * Any ranges not explicitly defined.
+    ///
+    /// Per [RFC9987 § 5.1] - if a message is unknown to the agent, a
+    /// [`Response::Failure`](crate::proto::Response::Failure) must be returned;
+    /// See the [`Session::unknown_message`](crate::agent::Session::unknown_message)
+    /// handler for more information.
+    ///
+    /// [RFC9987 § 9.2]: https://www.rfc-editor.org/rfc/rfc9987.html#section-9.2
+    /// [RFC9987 § 5.1]: https://www.rfc-editor.org/rfc/rfc9987.html#section-5.1
+    /// [RFC9987 § 8.1.1]: https://www.rfc-editor.org/rfc/rfc9987.html#section-8.1.1
+    Unknown {
+        /// The raw protocol message type that
+        /// could not be parsed.
+        message_type: u8,
+        /// Any payload within the unknown message, which
+        /// can be decoded if the type is known.
+        payload: Unparsed,
+    },
 }
 
 impl Request {
-    /// The protocol message identifier for a given [`Request`] message type.
+    /// The protocol message type for a given [`Request`] message variant.
     ///
-    /// Described in [draft-miller-ssh-agent-14 § 6.1](https://www.ietf.org/archive/id/draft-miller-ssh-agent-14.html#section-6.1).
-    pub fn message_id(&self) -> u8 {
+    /// Described in [RFC9987 § 8.1].
+    ///
+    /// [RFC9987 § 8.1]: https://www.rfc-editor.org/rfc/rfc9987.html#section-8.1
+    pub fn message_type(&self) -> u8 {
         match self {
             Self::RequestIdentities => 11,
             Self::SignRequest(_) => 13,
@@ -77,14 +108,25 @@ impl Request {
             Self::AddIdConstrained(_) => 25,
             Self::AddSmartcardKeyConstrained(_) => 26,
             Self::Extension(_) => 27,
+            Self::Unknown { message_type, .. } => *message_type,
         }
+    }
+
+    /// The protocol message type for a given [`Request`] message variant.
+    ///
+    /// Described in [RFC9987 § 8.1].
+    ///
+    /// [RFC9987 § 8.1]: https://www.rfc-editor.org/rfc/rfc9987.html#section-8.1
+    #[deprecated(since = "0.7.0", note = "please use `Request::message_type` instead")]
+    pub fn message_id(&self) -> u8 {
+        self.message_type()
     }
 }
 
 impl Decode for Request {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let message_type = u8::decode(reader)?;
 
         match message_type {
@@ -100,14 +142,21 @@ impl Decode for Request {
             25 => AddIdentityConstrained::decode(reader).map(Self::AddIdConstrained),
             26 => AddSmartcardKeyConstrained::decode(reader).map(Self::AddSmartcardKeyConstrained),
             27 => Extension::decode(reader).map(Self::Extension),
-            command => Err(Error::UnsupportedCommand { command }),
+
+            // The message body format of unknown types is undefined, so
+            // retain the remaining bytes unparsed for the `Session` to
+            // inspect or handle.
+            _ => Unparsed::decode(reader).map(|payload| Self::Unknown {
+                message_type,
+                payload,
+            }),
         }
     }
 }
 
 impl Encode for Request {
     fn encoded_len(&self) -> ssh_encoding::Result<usize> {
-        let message_id_len = 1;
+        let message_type_len = 1;
         let payload_len = match self {
             Self::RequestIdentities => 0,
             Self::SignRequest(request) => request.encoded_len()?,
@@ -121,14 +170,15 @@ impl Encode for Request {
             Self::AddIdConstrained(key) => key.encoded_len()?,
             Self::AddSmartcardKeyConstrained(key) => key.encoded_len()?,
             Self::Extension(extension) => extension.encoded_len()?,
+            Self::Unknown { payload, .. } => payload.encoded_len()?,
         };
 
-        [message_id_len, payload_len].checked_sum()
+        [message_type_len, payload_len].checked_sum()
     }
 
     fn encode(&self, writer: &mut impl Writer) -> ssh_encoding::Result<()> {
-        let message_id: u8 = self.message_id();
-        message_id.encode(writer)?;
+        let message_type: u8 = self.message_type();
+        message_type.encode(writer)?;
 
         match self {
             Self::RequestIdentities => {}
@@ -143,6 +193,7 @@ impl Encode for Request {
             Self::AddIdConstrained(identity) => identity.encode(writer)?,
             Self::AddSmartcardKeyConstrained(key) => key.encode(writer)?,
             Self::Extension(extension) => extension.encode(writer)?,
+            Self::Unknown { payload, .. } => payload.encode(writer)?,
         };
 
         Ok(())
@@ -159,8 +210,9 @@ mod tests {
 
     #[test]
     fn sign_with_cert() -> TestResult {
-        let req =
-            Request::decode(&mut &std::fs::read("tests/messages/req-sign-with-cert.bin")?[..])?;
+        let req = Request::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/req-sign-with-cert.bin",
+        )?)?)?;
         let Request::SignRequest(req) = req else {
             panic!("expected SignRequest");
         };
@@ -173,7 +225,9 @@ mod tests {
 
     #[test]
     fn sign_with_pubkey() -> TestResult {
-        let req = Request::decode(&mut &std::fs::read("tests/messages/req-sign-request.bin")?[..])?;
+        let req = Request::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/req-sign-request.bin",
+        )?)?)?;
         let Request::SignRequest(req) = req else {
             panic!("expected SignRequest");
         };
@@ -186,9 +240,9 @@ mod tests {
 
     #[test]
     fn resp_identities_with_cert() -> TestResult {
-        let resp = Response::decode(
-            &mut &std::fs::read("tests/messages/resp-identities-with-cert.bin")?[..],
-        )?;
+        let resp = Response::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/resp-identities-with-cert.bin",
+        )?)?)?;
         let Response::IdentitiesAnswer(resp) = resp else {
             panic!("expected IdentitiesAnswer");
         };
@@ -202,9 +256,9 @@ mod tests {
 
     #[test]
     fn resp_identities_with_key() -> TestResult {
-        let resp = Response::decode(
-            &mut &std::fs::read("tests/messages/resp-identities-answer.bin")?[..],
-        )?;
+        let resp = Response::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/resp-identities-answer.bin",
+        )?)?)?;
         let Response::IdentitiesAnswer(resp) = resp else {
             panic!("expected IdentitiesAnswer");
         };

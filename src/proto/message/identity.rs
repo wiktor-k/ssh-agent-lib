@@ -1,6 +1,6 @@
 //! Data returned to the client when listing keys.
 
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use super::PublicCredential;
 use crate::proto::{Error, Result};
@@ -9,7 +9,7 @@ use crate::proto::{Error, Result};
 ///
 /// A list of these structures are sent in a [`Response::IdentitiesAnswer`](super::Response::IdentitiesAnswer) (`SSH_AGENT_IDENTITIES_ANSWER`) message body.
 ///
-/// Described in [draft-miller-ssh-agent-14 § 3.5](https://www.ietf.org/archive/id/draft-miller-ssh-agent-14.html#section-3.5)
+/// Described in [RFC9987 § 5.5](https://www.rfc-editor.org/rfc/rfc9987.html#section-5.5)
 #[derive(Clone, PartialEq, Debug)]
 pub struct Identity {
     /// A standard public-key encoding of an underlying key.
@@ -20,7 +20,7 @@ pub struct Identity {
 }
 
 impl Identity {
-    pub(crate) fn decode_vec(reader: &mut impl Reader) -> Result<Vec<Self>> {
+    pub(crate) fn decode_vec(reader: &mut Decoder<impl Reader>) -> Result<Vec<Self>> {
         let len = u32::decode(reader)?;
         let mut identities = vec![];
 
@@ -35,7 +35,7 @@ impl Identity {
 impl Decode for Identity {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let credential = reader.read_prefixed(PublicCredential::decode)?;
         let comment = String::decode(reader)?;
 
