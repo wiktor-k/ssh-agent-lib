@@ -1,6 +1,6 @@
 //! Generic container for unknown content within a message.
 
-use ssh_encoding::{self, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, Decode, Decoder, Encode, Reader, Writer};
 
 use crate::proto::{Error, Result};
 
@@ -21,8 +21,7 @@ impl Unparsed {
     where
         T: Decode,
     {
-        let mut v = &self.0[..];
-        T::decode(&mut v)
+        T::decode(&mut Decoder::from_bytes(&self.0)?)
     }
 
     /// Obtain the unparsed bytes as a `Vec<u8>`, consuming the `Unparsed`
@@ -60,7 +59,7 @@ impl Encode for Unparsed {
 impl Decode for Unparsed {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         // NOTE: Unparsed fields do not embed a length u32,
         // as the inner Vec<u8> encoding is implementation-defined.
         let mut result = vec![0u8; reader.remaining_len()];

@@ -1,6 +1,6 @@
 //! Data returned to the client when listing keys.
 
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use super::PublicCredential;
 use crate::proto::{Error, Result};
@@ -20,7 +20,7 @@ pub struct Identity {
 }
 
 impl Identity {
-    pub(crate) fn decode_vec(reader: &mut impl Reader) -> Result<Vec<Self>> {
+    pub(crate) fn decode_vec(reader: &mut Decoder<impl Reader>) -> Result<Vec<Self>> {
         let len = u32::decode(reader)?;
         let mut identities = vec![];
 
@@ -35,7 +35,7 @@ impl Identity {
 impl Decode for Identity {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let credential = reader.read_prefixed(PublicCredential::decode)?;
         let comment = String::decode(reader)?;
 

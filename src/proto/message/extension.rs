@@ -1,6 +1,6 @@
 //! Container for SSH agent protocol extension messages
 
-use ssh_encoding::{self, CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use crate::proto::{
     extension::{KeyConstraintExtension, MessageExtension},
@@ -94,7 +94,7 @@ impl Extension {
 impl Decode for Extension {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let name = String::decode(reader)?;
         let details = Unparsed::decode(reader)?;
         Ok(Self { name, details })

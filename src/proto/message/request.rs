@@ -1,6 +1,6 @@
 //! SSH agent protocol request messages.
 
-use ssh_encoding::{CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 use super::{
     AddIdentity, AddIdentityConstrained, AddSmartcardKeyConstrained, Extension, RemoveIdentity,
@@ -126,7 +126,7 @@ impl Request {
 impl Decode for Request {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let message_type = u8::decode(reader)?;
 
         match message_type {
@@ -210,8 +210,9 @@ mod tests {
 
     #[test]
     fn sign_with_cert() -> TestResult {
-        let req =
-            Request::decode(&mut &std::fs::read("tests/messages/req-sign-with-cert.bin")?[..])?;
+        let req = Request::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/req-sign-with-cert.bin",
+        )?)?)?;
         let Request::SignRequest(req) = req else {
             panic!("expected SignRequest");
         };
@@ -224,7 +225,9 @@ mod tests {
 
     #[test]
     fn sign_with_pubkey() -> TestResult {
-        let req = Request::decode(&mut &std::fs::read("tests/messages/req-sign-request.bin")?[..])?;
+        let req = Request::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/req-sign-request.bin",
+        )?)?)?;
         let Request::SignRequest(req) = req else {
             panic!("expected SignRequest");
         };
@@ -237,9 +240,9 @@ mod tests {
 
     #[test]
     fn resp_identities_with_cert() -> TestResult {
-        let resp = Response::decode(
-            &mut &std::fs::read("tests/messages/resp-identities-with-cert.bin")?[..],
-        )?;
+        let resp = Response::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/resp-identities-with-cert.bin",
+        )?)?)?;
         let Response::IdentitiesAnswer(resp) = resp else {
             panic!("expected IdentitiesAnswer");
         };
@@ -253,9 +256,9 @@ mod tests {
 
     #[test]
     fn resp_identities_with_key() -> TestResult {
-        let resp = Response::decode(
-            &mut &std::fs::read("tests/messages/resp-identities-answer.bin")?[..],
-        )?;
+        let resp = Response::decode(&mut ssh_encoding::Decoder::from_bytes(&std::fs::read(
+            "tests/messages/resp-identities-answer.bin",
+        )?)?)?;
         let Response::IdentitiesAnswer(resp) = resp else {
             panic!("expected IdentitiesAnswer");
         };

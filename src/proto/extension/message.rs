@@ -5,7 +5,7 @@
 //! - [OpenSSH `PROTOCOL.agent`](https://github.com/openssh/openssh-portable/blob/cbbdf868bce431a59e2fa36ca244d5739429408d/PROTOCOL.agent)
 
 use signature::Verifier;
-use ssh_encoding::{CheckedSum, Decode, Encode, Error as EncodingError, Reader, Writer};
+use ssh_encoding::{CheckedSum, Decode, Decoder, Encode, Error as EncodingError, Reader, Writer};
 use ssh_key::{public::KeyData, Signature};
 
 use super::MessageExtension;
@@ -36,7 +36,7 @@ impl Encode for QueryResponse {
 impl Decode for QueryResponse {
     type Error = ProtoError;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let extensions = Vec::<String>::decode(reader)?;
 
         Ok(Self { extensions })
@@ -73,7 +73,7 @@ pub struct SessionBind {
 impl Decode for SessionBind {
     type Error = crate::proto::error::ProtoError;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let host_key = reader.read_prefixed(KeyData::decode)?;
         let session_id = Vec::decode(reader)?;
         let signature = reader.read_prefixed(Signature::decode)?;
@@ -141,9 +141,9 @@ mod tests {
     {
         let mut buf: Vec<u8> = vec![];
         msg.encode(&mut buf)?;
-        let mut re_encoded = &buf[..];
+        let re_encoded = &buf[..];
 
-        let msg2 = T::decode(&mut re_encoded)?;
+        let msg2 = T::decode(&mut ssh_encoding::Decoder::from_bytes(re_encoded)?)?;
         assert_eq!(msg, msg2);
 
         Ok(())
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn parse_bind() -> TestResult {
-        let mut buffer: &[u8] = &[
+        let buffer: &[u8] = &[
             0, 0, 0, 51, 0, 0, 0, 11, 115, 115, 104, 45, 101, 100, 50, 53, 53, 49, 57, 0, 0, 0, 32,
             177, 185, 198, 92, 165, 45, 127, 95, 202, 195, 226, 63, 6, 115, 10, 104, 18, 137, 172,
             240, 153, 154, 174, 74, 83, 7, 1, 204, 14, 177, 153, 40, 0, 0, 0, 32, 138, 165, 196,
@@ -162,7 +162,7 @@ mod tests {
             77, 55, 235, 9, 77, 160, 32, 76, 11, 227, 240, 235, 122, 178, 80, 133, 183, 91, 89, 89,
             142, 115, 145, 15, 78, 112, 139, 28, 201, 8, 197, 222, 117, 141, 88, 5, 0,
         ];
-        let bind = SessionBind::decode(&mut buffer)?;
+        let bind = SessionBind::decode(&mut ssh_encoding::Decoder::from_bytes(buffer)?)?;
         eprintln!("Bind: {bind:#?}");
 
         // Check `signature` (of `session_id`) against
