@@ -266,7 +266,7 @@ pub trait Session: 'static + Sync + Send + Unpin {
     /// * The `payload` argument contains the [`Unparsed`] body of the message,
     ///
     /// By default, if unimplemented, any unknown message received by the agent
-    /// will return [`Response::Failure`](crate::proto::Response::Failure) to the caller,
+    /// will return [`Response::Failure`] to the caller,
     /// as per [RFC9987 § 5.1].
     ///
     /// However, if the message type _is_ known, implementers may define

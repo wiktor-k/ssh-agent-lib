@@ -34,7 +34,7 @@ tests:
 
 # Build docs for this crate only
 docs:
-    cargo doc --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
 # Installs packages required to build
 [linux]
