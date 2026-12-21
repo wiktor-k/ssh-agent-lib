@@ -2,7 +2,8 @@
 version = 2
 yanked = "deny"
 ignore = [
-  "RUSTSEC-2023-0071",  # the vurnerable crate is used in tests only
+  # put suppressed advisories with explanations here, e.g.:
+  #  "RUSTSEC-2023-0071",  # the vurnerable crate is used in tests only
 ]
 
 [bans]
