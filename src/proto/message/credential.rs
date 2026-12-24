@@ -139,24 +139,19 @@ impl PublicCredential {
 impl Decode for PublicCredential {
     type Error = Error;
 
-    fn decode(reader: &mut Decoder<impl Reader>) -> core::result::Result<Self, Self::Error> {
-        // FIXME: This needs to be rewritten using Certificate::decode_as when ssh-key 0.7.0 hits stable, see: https://github.com/wiktor-k/ssh-agent-lib/pull/85#issuecomment-3751946208
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let alg = String::decode(reader)?;
+        let cert_alg = Algorithm::new_certificate(&alg);
+        let is_cert = cert_alg.is_ok();
+        let alg = cert_alg.or_else(|_| Algorithm::new(&alg))?;
 
-        let remaining_len = reader.remaining_len();
-        let mut buf = Vec::with_capacity(4 + alg.len() + remaining_len);
-        alg.encode(&mut buf)?;
-        let mut tail = vec![0u8; remaining_len];
-        reader.read(&mut tail)?;
-        buf.extend_from_slice(&tail);
-
-        if Algorithm::new_certificate(&alg).is_ok() {
-            let cert = Certificate::decode(&mut Decoder::from_bytes(&buf)?)?;
-            Ok(Self::Cert(Box::new(cert)))
+        let credential = if is_cert {
+            Self::Cert(Box::new(Certificate::decode_as(reader, alg)?))
         } else {
-            let key = KeyData::decode(&mut Decoder::from_bytes(&buf)?)?;
-            Ok(Self::Key(key))
-        }
+            Self::Key(KeyData::decode_as(reader, alg)?)
+        };
+        reader.ensure_finished()?;
+        Ok(credential)
     }
 }
 
