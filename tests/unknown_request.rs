@@ -1,3 +1,5 @@
+#![cfg(feature = "agent")]
+
 //! Integration test: the agent must reply `SSH_AGENT_FAILURE` to requests of an
 //! unknown type and keep the connection open, instead of dropping it.
 //!

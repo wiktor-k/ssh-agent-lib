@@ -36,10 +36,13 @@ secrecy = "0.10"
 [features]
 default = ["agent", "crypto-all"]
 codec = ["dep:tokio-util"]
-crypto-all = ["ssh-key/crypto", "crypto-dsa", "crypto-ecdsa", "crypto-ed25519", "crypto-rsa"]
+crypto-all = ["ssh-key/crypto", "crypto-dsa", "crypto-ed25519", "crypto-p256", "crypto-p384", "crypto-p521", "crypto-rsa"]
 crypto-dsa = ["ssh-key/dsa"]
-crypto-ecdsa = ["ssh-key/p256", "ssh-key/p384", "ssh-key/p521"]
+crypto-ecdsa = ["ssh-key/ecdsa"]
 crypto-ed25519 = ["ssh-key/ed25519"]
+crypto-p256 = ["ssh-key/p256", "crypto-ecdsa"]
+crypto-p384 = ["ssh-key/p384", "crypto-ecdsa"]
+crypto-p521 = ["ssh-key/p521", "crypto-ecdsa"]
 crypto-rsa = ["ssh-key/rsa"]
 agent = ["dep:futures", "dep:log", "dep:tokio", "dep:async-trait", "codec", "dep:service-binding"]
 
@@ -51,7 +54,6 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 sha1 = { version = "0.11", default-features = false }
 testresult = "0.4.1"
 hex-literal = "0.4.1"
-ssh-key = { version = "0.7", features = ["p256", "rsa"] }
 const-str = "1"
 rstest = "0.26.1"
 clap = { version = "4.5.61", features = ["derive"] }
@@ -66,7 +68,7 @@ required-features = ["agent"]
 
 [[example]]
 name = "key-storage"
-required-features = ["agent"]
+required-features = ["agent", "crypto-rsa"]
 
 [[example]]
 name = "proto-dumper"
@@ -74,7 +76,7 @@ required-features = ["agent"]
 
 [[example]]
 name = "random-key"
-required-features = ["agent"]
+required-features = ["agent", "crypto-rsa"]
 
 [[example]]
 name = "ssh-agent-client"
