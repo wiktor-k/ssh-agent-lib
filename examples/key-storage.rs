@@ -74,7 +74,12 @@ impl KeyStorage {
 #[crate::async_trait]
 impl Session for KeyStorage {
     async fn sign(&mut self, sign_request: SignRequest) -> Result<Signature, AgentError> {
-        let pubkey: PublicKey = sign_request.credential.key_data().clone().into();
+        let pubkey: PublicKey = sign_request
+            .credential
+            .key_data()
+            .ok_or(AgentError::Failure)?
+            .clone()
+            .into();
 
         if let Some(identity) = self.identity_from_pubkey(&pubkey) {
             match identity.privkey.key_data() {
@@ -165,7 +170,12 @@ impl Session for KeyStorage {
     }
 
     async fn remove_identity(&mut self, identity: RemoveIdentity) -> Result<(), AgentError> {
-        let pubkey: PublicKey = identity.credential.key_data().clone().into();
+        let pubkey: PublicKey = identity
+            .credential
+            .key_data()
+            .ok_or(AgentError::Failure)?
+            .clone()
+            .into();
         self.identity_remove(&pubkey)?;
         Ok(())
     }

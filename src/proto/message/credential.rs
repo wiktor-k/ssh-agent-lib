@@ -6,7 +6,7 @@ use ssh_encoding::{self, CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 use ssh_key::public::KeyData;
 use ssh_key::{certificate::Certificate, private::KeypairData, Algorithm};
 
-use crate::proto::{Error, PrivateKeyData, Result};
+use crate::proto::{Error, PrivateKeyData, Result, Unparsed};
 
 /// A container for a public / private key pair, or a certificate / private key.
 ///
@@ -124,14 +124,22 @@ pub enum PublicCredential {
     Key(KeyData),
     /// Signed public key.
     Cert(Box<Certificate>),
+    /// A public key or certificate with an unknown algorithm.
+    Unknown {
+        /// Algorithm name as sent by the agent, including any certificate suffix.
+        algorithm: String,
+        /// Remaining bytes of the credential, preserved for forwarding.
+        data: Unparsed,
+    },
 }
 
 impl PublicCredential {
-    /// Returns a reference to the [KeyData].
-    pub fn key_data(&self) -> &KeyData {
+    /// Returns a reference to the [KeyData] unless the credential is unknown.
+    pub fn key_data(&self) -> Option<&KeyData> {
         match self {
-            Self::Key(key) => key,
-            Self::Cert(cert) => cert.public_key(),
+            Self::Key(key) => Some(key),
+            Self::Cert(cert) => Some(cert.public_key()),
+            Self::Unknown { .. } => None,
         }
     }
 }
@@ -141,9 +149,22 @@ impl Decode for PublicCredential {
 
     fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let alg = String::decode(reader)?;
+        if alg.is_empty() {
+            return Err(ssh_encoding::Error::Length.into());
+        }
+
         let cert_alg = Algorithm::new_certificate(&alg);
         let is_cert = cert_alg.is_ok();
-        let alg = cert_alg.or_else(|_| Algorithm::new(&alg))?;
+
+        let alg = match cert_alg.or_else(|_| Algorithm::new(&alg)) {
+            Ok(Algorithm::Other(_)) | Err(_) => {
+                return Ok(Self::Unknown {
+                    algorithm: alg,
+                    data: Unparsed::decode(reader)?,
+                })
+            }
+            Ok(alg) => alg,
+        };
 
         let credential = if is_cert {
             Self::Cert(Box::new(Certificate::decode_as(reader, alg)?))
@@ -160,6 +181,9 @@ impl Encode for PublicCredential {
         match self {
             Self::Key(pubkey) => pubkey.encoded_len(),
             Self::Cert(certificate) => certificate.encoded_len(),
+            Self::Unknown { algorithm, data } => {
+                [algorithm.encoded_len()?, data.encoded_len()?].checked_sum()
+            }
         }
     }
 
@@ -170,6 +194,10 @@ impl Encode for PublicCredential {
         match self {
             Self::Key(pubkey) => pubkey.encode(writer),
             Self::Cert(certificate) => certificate.encode(writer),
+            Self::Unknown { algorithm, data } => {
+                algorithm.encode(writer)?;
+                data.encode(writer)
+            }
         }
     }
 }

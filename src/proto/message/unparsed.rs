@@ -9,10 +9,11 @@ use crate::proto::{Error, Result};
 ///
 /// This may include:
 /// * [`Extension`](super::Extension)-specific content,
-/// * Message content in the [`Request::Unknown`](super::request::Request) variant
+/// * Message content in the [`Request::Unknown`](super::request::Request) variant,
+/// * Credential data in [`PublicCredential::Unknown`](super::PublicCredential::Unknown).
 ///
 /// Accessing the inner `Vec<u8>` is only possible via conversion methods.
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Unparsed(Vec<u8>);
 
 impl Unparsed {
