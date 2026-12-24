@@ -7,7 +7,7 @@ use ssh_key::{
 
 pub fn demo_key() -> EcdsaKeypair {
     EcdsaKeypair::NistP256 {
-        public: p256::EncodedPoint::from_affine_coordinates(
+        public: ssh_key::sec1::EncodedPoint::from_affine_coordinates(
             &hex!(
                 "cb244fcdb89de95bc8fd766e6b139abf"
                 "c2649fb063b6c5e5a939e067e2a0d215"
@@ -20,14 +20,9 @@ pub fn demo_key() -> EcdsaKeypair {
             .into(),
             false,
         ),
-        private: EcdsaPrivateKey::from(p256::SecretKey::new(
-            p256::elliptic_curve::ScalarPrimitive::new(
-                p256::elliptic_curve::bigint::Uint::from_be_slice(&hex!(
-                    "ffd9f2ce4d0ee5870d8dc7cf771a7669"
-                    "a0b96fe44bb58a8a0bc75a76b4f78240"
-                )),
-            )
-            .unwrap(),
+        private: EcdsaPrivateKey::from(hex!(
+            "ffd9f2ce4d0ee5870d8dc7cf771a7669"
+            "a0b96fe44bb58a8a0bc75a76b4f78240"
         )),
     }
 }
@@ -66,6 +61,6 @@ pub fn demo_certificate() -> Certificate {
         69e9ac008e3228dd90978ff2d6bebd9b bb392883bcb56d9f81f6afc200ce2703
     "
     )[..];
-    let mut reader = certificate;
-    Certificate::decode(&mut reader).unwrap()
+    let reader = certificate;
+    Certificate::decode(&mut ssh_encoding::Decoder::from_bytes(reader).unwrap()).unwrap()
 }
