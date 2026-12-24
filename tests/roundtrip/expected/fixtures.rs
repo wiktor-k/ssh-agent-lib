@@ -1,25 +1,29 @@
 use hex_literal::hex;
 use ssh_encoding::Decode;
-use ssh_key::{
-    private::{EcdsaKeypair, EcdsaPrivateKey},
-    Certificate,
-};
+use ssh_key::Certificate;
 
-pub fn demo_key() -> EcdsaKeypair {
+const SEC1_UNCOMPRESSED_POINT_TAG: u8 = 0x04;
+const P256_PUBLIC_KEY_X: [u8; 32] = hex!(
+    "cb244fcdb89de95bc8fd766e6b139abf"
+    "c2649fb063b6c5e5a939e067e2a0d215"
+);
+const P256_PUBLIC_KEY_Y: [u8; 32] = hex!(
+    "0a660daca78f6c24a0425373d6ea83e3"
+    "6f8a1f8b828a60e77a97a9441bcc0987"
+);
+
+pub const P256_PUBLIC_KEY_SEC1: &[u8] = const_str::concat_bytes!(
+    [SEC1_UNCOMPRESSED_POINT_TAG],
+    P256_PUBLIC_KEY_X,
+    P256_PUBLIC_KEY_Y,
+);
+
+#[cfg(feature = "crypto-ecdsa")]
+pub fn demo_key() -> ssh_key::private::EcdsaKeypair {
+    use ssh_key::private::{EcdsaKeypair, EcdsaPrivateKey};
+
     EcdsaKeypair::NistP256 {
-        public: ssh_key::sec1::EncodedPoint::from_affine_coordinates(
-            &hex!(
-                "cb244fcdb89de95bc8fd766e6b139abf"
-                "c2649fb063b6c5e5a939e067e2a0d215"
-            )
-            .into(),
-            &hex!(
-                "0a660daca78f6c24a0425373d6ea83e3"
-                "6f8a1f8b828a60e77a97a9441bcc0987"
-            )
-            .into(),
-            false,
-        ),
+        public: ssh_key::sec1::EncodedPoint::from_bytes(P256_PUBLIC_KEY_SEC1).unwrap(),
         private: EcdsaPrivateKey::from(hex!(
             "ffd9f2ce4d0ee5870d8dc7cf771a7669"
             "a0b96fe44bb58a8a0bc75a76b4f78240"

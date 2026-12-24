@@ -202,11 +202,35 @@ impl Encode for Request {
 
 #[cfg(test)]
 mod tests {
-    use ssh_key::Algorithm;
     use testresult::TestResult;
 
     use super::*;
     use crate::proto::{PublicCredential, Response};
+
+    fn assert_rsa(credential: &PublicCredential, certificate: bool) {
+        #[cfg(feature = "crypto-rsa")]
+        {
+            assert_eq!(matches!(credential, PublicCredential::Cert(_)), certificate);
+            assert_eq!(
+                credential.key_data().expect("RSA key").algorithm(),
+                ssh_key::Algorithm::Rsa { hash: None }
+            );
+        }
+        #[cfg(not(feature = "crypto-rsa"))]
+        {
+            let PublicCredential::Unknown { algorithm, .. } = credential else {
+                panic!("expected an unknown credential");
+            };
+            assert_eq!(
+                algorithm,
+                if certificate {
+                    "ssh-rsa-cert-v01@openssh.com"
+                } else {
+                    "ssh-rsa"
+                }
+            );
+        }
+    }
 
     #[test]
     fn sign_with_cert() -> TestResult {
@@ -216,10 +240,7 @@ mod tests {
         let Request::SignRequest(req) = req else {
             panic!("expected SignRequest");
         };
-        let PublicCredential::Cert(cert) = req.credential else {
-            panic!("expected certificate");
-        };
-        assert_eq!(cert.algorithm(), Algorithm::Rsa { hash: None });
+        assert_rsa(&req.credential, true);
         Ok(())
     }
 
@@ -231,10 +252,7 @@ mod tests {
         let Request::SignRequest(req) = req else {
             panic!("expected SignRequest");
         };
-        let PublicCredential::Key(cert) = req.credential else {
-            panic!("expected key");
-        };
-        assert_eq!(cert.algorithm(), Algorithm::Rsa { hash: None });
+        assert_rsa(&req.credential, false);
         Ok(())
     }
 
@@ -247,10 +265,7 @@ mod tests {
             panic!("expected IdentitiesAnswer");
         };
         assert_eq!(resp.len(), 4);
-        let PublicCredential::Cert(cert) = &resp[3].credential else {
-            panic!("expected certificate");
-        };
-        assert_eq!(cert.algorithm(), Algorithm::Rsa { hash: None });
+        assert_rsa(&resp[3].credential, true);
         Ok(())
     }
 
@@ -263,10 +278,7 @@ mod tests {
             panic!("expected IdentitiesAnswer");
         };
         assert_eq!(resp.len(), 1);
-        let PublicCredential::Key(key) = &resp[0].credential else {
-            panic!("expected key");
-        };
-        assert_eq!(key.algorithm(), Algorithm::Rsa { hash: None });
+        assert_rsa(&resp[0].credential, false);
         Ok(())
     }
 }

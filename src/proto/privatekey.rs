@@ -3,12 +3,15 @@
 use core::fmt;
 
 use ssh_encoding::{Decode, Decoder, Encode, Reader, Writer};
+#[cfg(feature = "crypto-ecdsa")]
+use ssh_key::{private, EcdsaCurve};
 use ssh_key::{
-    private::{self, DsaPrivateKey, Ed25519Keypair, RsaPrivateKey},
-    Algorithm, EcdsaCurve, Error, Result,
+    private::{DsaPrivateKey, Ed25519Keypair, RsaPrivateKey},
+    Algorithm, Error, Result,
 };
 use subtle::{Choice, ConstantTimeEq};
 
+#[cfg(feature = "crypto-ecdsa")]
 /// Elliptic Curve Digital Signature Algorithm (ECDSA) private/public key pair.
 #[derive(Clone, Debug)]
 pub enum EcdsaPrivateKey {
@@ -22,6 +25,7 @@ pub enum EcdsaPrivateKey {
     NistP521(private::EcdsaPrivateKey<66>),
 }
 
+#[cfg(feature = "crypto-ecdsa")]
 impl ConstantTimeEq for EcdsaPrivateKey {
     fn ct_eq(&self, other: &Self) -> Choice {
         let private_key_a = match self {
@@ -40,14 +44,17 @@ impl ConstantTimeEq for EcdsaPrivateKey {
     }
 }
 
+#[cfg(feature = "crypto-ecdsa")]
 impl Eq for EcdsaPrivateKey {}
 
+#[cfg(feature = "crypto-ecdsa")]
 impl PartialEq for EcdsaPrivateKey {
     fn eq(&self, other: &Self) -> bool {
         self.ct_eq(other).into()
     }
 }
 
+#[cfg(feature = "crypto-ecdsa")]
 impl EcdsaPrivateKey {
     fn decode_as(reader: &mut Decoder<impl Reader>, curve: EcdsaCurve) -> Result<Self> {
         match curve {
@@ -64,6 +71,7 @@ impl EcdsaPrivateKey {
     }
 }
 
+#[cfg(feature = "crypto-ecdsa")]
 impl Encode for EcdsaPrivateKey {
     fn encoded_len(&self) -> ssh_encoding::Result<usize> {
         match self {
@@ -90,6 +98,7 @@ pub enum PrivateKeyData {
     Dsa(DsaPrivateKey),
 
     /// ECDSA private key.
+    #[cfg(feature = "crypto-ecdsa")]
     Ecdsa(EcdsaPrivateKey),
 
     // Note: OpenSSH is a little inconsistent, Ed25519 is the only one
@@ -106,6 +115,7 @@ impl PrivateKeyData {
     pub fn decode_as(reader: &mut Decoder<impl Reader>, algorithm: Algorithm) -> Result<Self> {
         match algorithm {
             Algorithm::Dsa => DsaPrivateKey::decode(reader).map(Self::Dsa),
+            #[cfg(feature = "crypto-ecdsa")]
             Algorithm::Ecdsa { curve } => {
                 EcdsaPrivateKey::decode_as(reader, curve).map(Self::Ecdsa)
             }
@@ -121,6 +131,7 @@ impl fmt::Debug for PrivateKeyData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Dsa(_) => write!(f, "PrivateKeyData::Dsa"),
+            #[cfg(feature = "crypto-ecdsa")]
             Self::Ecdsa(_) => write!(f, "PrivateKeyData::Ecdsa"),
             Self::Ed25519(_) => write!(f, "PrivateKeyData::Ed25519"),
             Self::Rsa(_) => write!(f, "PrivateKeyData::Rsa"),
@@ -132,6 +143,7 @@ impl Encode for PrivateKeyData {
     fn encoded_len(&self) -> ssh_encoding::Result<usize> {
         match self {
             Self::Dsa(key) => key.encoded_len(),
+            #[cfg(feature = "crypto-ecdsa")]
             Self::Ecdsa(key) => key.encoded_len(),
             Self::Ed25519(key) => key.encoded_len(),
             Self::Rsa(key) => key.encoded_len(),
@@ -141,6 +153,7 @@ impl Encode for PrivateKeyData {
     fn encode(&self, writer: &mut impl Writer) -> ssh_encoding::Result<()> {
         match self {
             Self::Dsa(key) => key.encode(writer)?,
+            #[cfg(feature = "crypto-ecdsa")]
             Self::Ecdsa(key) => key.encode(writer)?,
             Self::Ed25519(key) => key.encode(writer)?,
             Self::Rsa(key) => key.encode(writer)?,
@@ -159,6 +172,7 @@ impl ConstantTimeEq for PrivateKeyData {
             // constant-time internally, so compare through it. `EcdsaPrivateKey`
             // is ssh-agent-lib's own type and still carries a `ConstantTimeEq`.
             (Self::Dsa(a), Self::Dsa(b)) => Choice::from((a == b) as u8),
+            #[cfg(feature = "crypto-ecdsa")]
             (Self::Ecdsa(a), Self::Ecdsa(b)) => a.ct_eq(b),
             (Self::Ed25519(a), Self::Ed25519(b)) => Choice::from((a.private == b.private) as u8),
             (Self::Rsa(a), Self::Rsa(b)) => Choice::from((a == b) as u8),
@@ -173,5 +187,33 @@ impl Eq for PrivateKeyData {}
 impl PartialEq for PrivateKeyData {
     fn eq(&self, other: &Self) -> bool {
         self.ct_eq(other).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_ecdsa_private_keys() -> Result<()> {
+        use ssh_key::EcdsaCurve::*;
+
+        for (curve, size) in [(NistP256, 32), (NistP384, 48), (NistP521, 66)] {
+            let mut bytes = Vec::new();
+            vec![1u8; size].encode(&mut bytes)?;
+            let mut reader = Decoder::from_bytes(&bytes)?;
+            let key = PrivateKeyData::decode_as(&mut reader, Algorithm::Ecdsa { curve });
+            #[cfg(feature = "crypto-ecdsa")]
+            {
+                let key = key?;
+                let mut encoded = Vec::new();
+                key.encode(&mut encoded)?;
+                assert_eq!(key.encoded_len()?, bytes.len());
+                assert_eq!(encoded, bytes);
+            }
+            #[cfg(not(feature = "crypto-ecdsa"))]
+            assert!(matches!(key, Err(ssh_key::Error::AlgorithmUnknown)));
+        }
+        Ok(())
     }
 }

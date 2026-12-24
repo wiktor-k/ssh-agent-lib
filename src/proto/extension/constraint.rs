@@ -283,11 +283,19 @@ mod tests {
             0000"
         )[..];
 
-        let destination_constraint =
-            RestrictDestination::decode(&mut ssh_encoding::Decoder::from_bytes(msg)?)?;
-        eprintln!("Destination constraint: {destination_constraint:?}");
-
-        round_trip(destination_constraint)?;
+        // The last host key in this constraint is ECDSA.
+        let constraint = RestrictDestination::decode(&mut ssh_encoding::Decoder::from_bytes(msg)?);
+        #[cfg(feature = "crypto-ecdsa")]
+        {
+            let destination_constraint = constraint?;
+            eprintln!("Destination constraint: {destination_constraint:?}");
+            round_trip(destination_constraint)?;
+        }
+        #[cfg(not(feature = "crypto-ecdsa"))]
+        assert!(matches!(
+            constraint,
+            Err(ProtoError::SshKey(ssh_key::Error::AlgorithmUnknown))
+        ));
 
         #[rustfmt::skip]
         let buffer: &[u8] = const_str::concat_bytes!(

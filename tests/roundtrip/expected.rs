@@ -18,10 +18,17 @@ use ssh_agent_lib::proto::{Request, Response};
 // static object that must match the deserialized bytes.
 //
 // The macro also declares the listed modules.
+#[cfg(feature = "crypto-ecdsa")]
 make_expected_fn!(request -> Request, {
     req_add_identity_ecdsa,
     req_add_identity_constrained_lifetime,
     req_add_identity_constrained_extension_restrict_destination,
+    req_parse_certificates,
+    req_unknown_message_version_request
+});
+
+#[cfg(not(feature = "crypto-ecdsa"))]
+make_expected_fn!(request -> Request, {
     req_parse_certificates,
     req_unknown_message_version_request
 });

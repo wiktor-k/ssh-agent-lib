@@ -39,6 +39,26 @@ where
 
 #[rstest]
 fn roundtrip_requests(#[files("tests/messages/req-*.bin")] path: PathBuf) -> TestResult {
+    #[cfg(not(feature = "crypto-ecdsa"))]
+    if matches!(
+        path.file_stem().and_then(|s| s.to_str()),
+        Some(
+            "req-add-identity-ecdsa"
+                | "req-add-identity-constrained-lifetime"
+                | "req-add-identity-constrained-extension-restrict-destination"
+        )
+    ) {
+        let bytes = std::fs::read(path)?;
+        let mut reader = ssh_encoding::Decoder::from_bytes(&bytes)?;
+        assert!(matches!(
+            Request::decode(&mut reader),
+            Err(ssh_agent_lib::proto::Error::SshKey(
+                ssh_key::Error::AlgorithmUnknown
+            ))
+        ));
+        return Ok(());
+    }
+
     roundtrip::<Request>(&path, expected::request(&path))
 }
 

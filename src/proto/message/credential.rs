@@ -144,6 +144,35 @@ impl PublicCredential {
     }
 }
 
+// ssh-key can parse algorithm names and key data without the corresponding
+// crypto features. For example, decoding an RSA public key only requires alloc.
+// The features of this crate determine which algorithms are known.
+#[inline]
+fn known_algorithm(alg: Algorithm) -> Option<Algorithm> {
+    match alg {
+        #[cfg(feature = "crypto-dsa")]
+        Algorithm::Dsa => Some(alg),
+        #[cfg(feature = "crypto-p256")]
+        Algorithm::Ecdsa {
+            curve: ssh_key::EcdsaCurve::NistP256,
+        }
+        | Algorithm::SkEcdsaSha2NistP256 => Some(alg),
+        #[cfg(feature = "crypto-p384")]
+        Algorithm::Ecdsa {
+            curve: ssh_key::EcdsaCurve::NistP384,
+        } => Some(alg),
+        #[cfg(feature = "crypto-p521")]
+        Algorithm::Ecdsa {
+            curve: ssh_key::EcdsaCurve::NistP521,
+        } => Some(alg),
+        #[cfg(feature = "crypto-ed25519")]
+        Algorithm::Ed25519 | Algorithm::SkEd25519 => Some(alg),
+        #[cfg(feature = "crypto-rsa")]
+        Algorithm::Rsa { .. } => Some(alg),
+        _ => None,
+    }
+}
+
 impl Decode for PublicCredential {
     type Error = Error;
 
@@ -156,14 +185,15 @@ impl Decode for PublicCredential {
         let cert_alg = Algorithm::new_certificate(&alg);
         let is_cert = cert_alg.is_ok();
 
-        let alg = match cert_alg.or_else(|_| Algorithm::new(&alg)) {
-            Ok(Algorithm::Other(_)) | Err(_) => {
-                return Ok(Self::Unknown {
-                    algorithm: alg,
-                    data: Unparsed::decode(reader)?,
-                })
-            }
-            Ok(alg) => alg,
+        let Some(alg) = cert_alg
+            .or_else(|_| Algorithm::new(&alg))
+            .ok()
+            .and_then(known_algorithm)
+        else {
+            return Ok(Self::Unknown {
+                algorithm: alg,
+                data: Unparsed::decode(reader)?,
+            });
         };
 
         let credential = if is_cert {
