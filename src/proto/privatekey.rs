@@ -4,7 +4,7 @@ use core::fmt;
 
 use ssh_encoding::{Decode, Decoder, Encode, Reader, Writer};
 #[cfg(feature = "crypto-ecdsa")]
-use ssh_key::{private, EcdsaCurve};
+use ssh_key::EcdsaCurve;
 use ssh_key::{
     private::{DsaPrivateKey, Ed25519Keypair, RsaPrivateKey},
     Algorithm, Error, Result,
@@ -16,31 +16,19 @@ use subtle::{Choice, ConstantTimeEq};
 #[derive(Clone, Debug)]
 pub enum EcdsaPrivateKey {
     /// NIST P-256 ECDSA private key.
-    NistP256(private::EcdsaPrivateKey<32>),
+    NistP256(ssh_key::private::EcdsaPrivateKey<32>),
 
     /// NIST P-384 ECDSA private key.
-    NistP384(private::EcdsaPrivateKey<48>),
+    NistP384(ssh_key::private::EcdsaPrivateKey<48>),
 
     /// NIST P-521 ECDSA private key.
-    NistP521(private::EcdsaPrivateKey<66>),
+    NistP521(ssh_key::private::EcdsaPrivateKey<66>),
 }
 
 #[cfg(feature = "crypto-ecdsa")]
 impl ConstantTimeEq for EcdsaPrivateKey {
     fn ct_eq(&self, other: &Self) -> Choice {
-        let private_key_a = match self {
-            Self::NistP256(private) => private.as_slice(),
-            Self::NistP384(private) => private.as_slice(),
-            Self::NistP521(private) => private.as_slice(),
-        };
-
-        let private_key_b = match other {
-            Self::NistP256(private) => private.as_slice(),
-            Self::NistP384(private) => private.as_slice(),
-            Self::NistP521(private) => private.as_slice(),
-        };
-
-        private_key_a.ct_eq(private_key_b)
+        self.as_slice().ct_eq(other.as_slice())
     }
 }
 
@@ -56,17 +44,19 @@ impl PartialEq for EcdsaPrivateKey {
 
 #[cfg(feature = "crypto-ecdsa")]
 impl EcdsaPrivateKey {
+    fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::NistP256(key) => key.as_slice(),
+            Self::NistP384(key) => key.as_slice(),
+            Self::NistP521(key) => key.as_slice(),
+        }
+    }
+
     fn decode_as(reader: &mut Decoder<impl Reader>, curve: EcdsaCurve) -> Result<Self> {
         match curve {
-            EcdsaCurve::NistP256 => {
-                private::EcdsaPrivateKey::<32>::decode(reader).map(Self::NistP256)
-            }
-            EcdsaCurve::NistP384 => {
-                private::EcdsaPrivateKey::<48>::decode(reader).map(Self::NistP384)
-            }
-            EcdsaCurve::NistP521 => {
-                private::EcdsaPrivateKey::<66>::decode(reader).map(Self::NistP521)
-            }
+            EcdsaCurve::NistP256 => Decode::decode(reader).map(Self::NistP256),
+            EcdsaCurve::NistP384 => Decode::decode(reader).map(Self::NistP384),
+            EcdsaCurve::NistP521 => Decode::decode(reader).map(Self::NistP521),
         }
     }
 }
