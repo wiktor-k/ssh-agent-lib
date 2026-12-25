@@ -27,7 +27,7 @@ tokio = { version = "1", optional = true, features = ["rt", "net", "time"] }
 tokio-util = { version = "0.7", optional = true, features = ["codec"] }
 service-binding = { version = "^3", optional = true }
 ssh-encoding = "0.4"
-ssh-key = { version = "0.7", features = ["crypto", "alloc"] }
+ssh-key = { version = "0.7.1", features = ["crypto", "alloc", "mldsa-standalone", "mldsa44-ed25519", "mldsa87-p384"] }
 thiserror = "2"
 subtle = { version = "2", default-features = false }
 signature = { version = "3", features = ["alloc"] }
@@ -36,6 +36,9 @@ secrecy = "0.10"
 [features]
 default = ["agent"]
 codec = ["tokio-util"]
+crypto-mldsa-standalone = ["ssh-key/crypto-mldsa-standalone"]
+crypto-mldsa44-ed25519 = ["ssh-key/crypto-mldsa44-ed55219"]
+crypto-mldsa87-p384 = ["ssh-key/crypto-mldsa87-p384"]
 agent = ["futures", "log", "tokio", "async-trait", "codec", "service-binding"]
 
 [dev-dependencies]

@@ -92,10 +92,20 @@ pub enum PrivateKeyData {
     /// ECDSA private key.
     Ecdsa(EcdsaPrivateKey),
 
-    // Note: OpenSSH is a little inconsistent, Ed25519 is the only one
-    // algorithm that will always encode the full key pair.
     /// Ed25519 key pair.
     Ed25519(Ed25519Keypair),
+
+    /// ML-DSA key pair.
+    #[cfg(feature = "crypto-mldsa-standalone")]
+    MlDsa(ssh_key::private::MlDsaKeypair),
+
+    /// ML-DSA-44 and Ed25519 composite private key.
+    #[cfg(feature = "crypto-mldsa44-ed25519")]
+    MlDsa44Ed25519(ssh_key::private::MlDsa44Ed25519PrivateKey),
+
+    /// ML-DSA-87 and P-384 composite private key.
+    #[cfg(feature = "crypto-mldsa87-p384")]
+    MlDsa87P384(ssh_key::private::MlDsa87P384PrivateKey),
 
     /// RSA private key.
     Rsa(RsaPrivateKey),
@@ -110,6 +120,26 @@ impl PrivateKeyData {
                 EcdsaPrivateKey::decode_as(reader, curve).map(Self::Ecdsa)
             }
             Algorithm::Ed25519 => Ed25519Keypair::decode(reader).map(Self::Ed25519),
+            #[cfg(feature = "crypto-mldsa-standalone")]
+            Algorithm::MlDsa44 | Algorithm::MlDsa65 | Algorithm::MlDsa87 => {
+                let key = ssh_key::private::MlDsaKeypair::decode(reader)?;
+                if key.algorithm() != algorithm {
+                    return Err(Error::AlgorithmUnknown);
+                }
+                Ok(Self::MlDsa(key))
+            }
+            // draft-ietf-sshm-composite-sigs-04 §5.2 omits the public key.
+            #[cfg(feature = "crypto-mldsa44-ed25519")]
+            Algorithm::MlDsa44Ed25519 => {
+                use secrecy::zeroize::Zeroizing;
+                use ssh_key::private::MlDsa44Ed25519PrivateKey;
+
+                let mut seeds = Zeroizing::new([0; MlDsa44Ed25519PrivateKey::BYTE_SIZE]);
+                let bytes = reader.read_string_bytes(seeds.as_mut_slice())?;
+                MlDsa44Ed25519PrivateKey::try_from(bytes).map(Self::MlDsa44Ed25519)
+            }
+            #[cfg(feature = "crypto-mldsa87-p384")]
+            Algorithm::MlDsa87P384 => Decode::decode(reader).map(Self::MlDsa87P384),
             Algorithm::Rsa { .. } => RsaPrivateKey::decode(reader).map(Self::Rsa),
             #[allow(unreachable_patterns)]
             _ => Err(Error::AlgorithmUnknown),
@@ -123,6 +153,12 @@ impl fmt::Debug for PrivateKeyData {
             Self::Dsa(_) => write!(f, "PrivateKeyData::Dsa"),
             Self::Ecdsa(_) => write!(f, "PrivateKeyData::Ecdsa"),
             Self::Ed25519(_) => write!(f, "PrivateKeyData::Ed25519"),
+            #[cfg(feature = "crypto-mldsa-standalone")]
+            Self::MlDsa(_) => write!(f, "PrivateKeyData::MlDsa"),
+            #[cfg(feature = "crypto-mldsa44-ed25519")]
+            Self::MlDsa44Ed25519(_) => write!(f, "PrivateKeyData::MlDsa44Ed25519"),
+            #[cfg(feature = "crypto-mldsa87-p384")]
+            Self::MlDsa87P384(_) => write!(f, "PrivateKeyData::MlDsa87P384"),
             Self::Rsa(_) => write!(f, "PrivateKeyData::Rsa"),
         }
     }
@@ -134,6 +170,15 @@ impl Encode for PrivateKeyData {
             Self::Dsa(key) => key.encoded_len(),
             Self::Ecdsa(key) => key.encoded_len(),
             Self::Ed25519(key) => key.encoded_len(),
+            #[cfg(feature = "crypto-mldsa-standalone")]
+            Self::MlDsa(key) => key.encoded_len(),
+            #[cfg(feature = "crypto-mldsa44-ed25519")]
+            Self::MlDsa44Ed25519(_) => {
+                const LENGTH_PREFIX_SIZE: usize = size_of::<u32>();
+                Ok(LENGTH_PREFIX_SIZE + ssh_key::private::MlDsa44Ed25519PrivateKey::BYTE_SIZE)
+            }
+            #[cfg(feature = "crypto-mldsa87-p384")]
+            Self::MlDsa87P384(key) => key.encoded_len(),
             Self::Rsa(key) => key.encoded_len(),
         }
     }
@@ -143,6 +188,16 @@ impl Encode for PrivateKeyData {
             Self::Dsa(key) => key.encode(writer)?,
             Self::Ecdsa(key) => key.encode(writer)?,
             Self::Ed25519(key) => key.encode(writer)?,
+            #[cfg(feature = "crypto-mldsa-standalone")]
+            Self::MlDsa(key) => key.encode(writer)?,
+            #[cfg(feature = "crypto-mldsa44-ed25519")]
+            Self::MlDsa44Ed25519(key) => {
+                ssh_key::private::MlDsa44Ed25519PrivateKey::BYTE_SIZE.encode(writer)?;
+                writer.write(key.mldsa().as_slice())?;
+                writer.write(key.ed25519().as_ref())?;
+            }
+            #[cfg(feature = "crypto-mldsa87-p384")]
+            Self::MlDsa87P384(key) => key.encode(writer)?,
             Self::Rsa(key) => key.encode(writer)?,
         }
 
@@ -161,6 +216,12 @@ impl ConstantTimeEq for PrivateKeyData {
             (Self::Dsa(a), Self::Dsa(b)) => Choice::from((a == b) as u8),
             (Self::Ecdsa(a), Self::Ecdsa(b)) => a.ct_eq(b),
             (Self::Ed25519(a), Self::Ed25519(b)) => Choice::from((a.private == b.private) as u8),
+            #[cfg(feature = "crypto-mldsa-standalone")]
+            (Self::MlDsa(a), Self::MlDsa(b)) => Choice::from((a == b) as u8),
+            #[cfg(feature = "crypto-mldsa44-ed25519")]
+            (Self::MlDsa44Ed25519(a), Self::MlDsa44Ed25519(b)) => Choice::from((a == b) as u8),
+            #[cfg(feature = "crypto-mldsa87-p384")]
+            (Self::MlDsa87P384(a), Self::MlDsa87P384(b)) => Choice::from((a == b) as u8),
             (Self::Rsa(a), Self::Rsa(b)) => Choice::from((a == b) as u8),
             #[allow(unreachable_patterns)]
             _ => Choice::from(0),
