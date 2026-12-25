@@ -74,25 +74,20 @@ impl KeyStorage {
 #[crate::async_trait]
 impl Session for KeyStorage {
     async fn sign(&mut self, sign_request: SignRequest) -> Result<Signature, AgentError> {
-        let pubkey: PublicKey = sign_request.credential.key_data().clone().into();
+        let pubkey: PublicKey = sign_request
+            .credential
+            .key_data()
+            .ok_or(AgentError::Failure)?
+            .clone()
+            .into();
 
         if let Some(identity) = self.identity_from_pubkey(&pubkey) {
             match identity.privkey.key_data() {
                 KeypairData::Rsa(ref key) => {
                     let algorithm;
 
-                    let private_key: rsa::RsaPrivateKey = rsa::RsaPrivateKey::from_components(
-                        rsa::BigUint::try_from(&key.public.n).map_err(AgentError::other)?,
-                        rsa::BigUint::try_from(&key.public.e).map_err(AgentError::other)?,
-                        rsa::BigUint::try_from(&key.private.d).map_err(AgentError::other)?,
-                        vec![
-                            rsa::BigUint::try_from(&key.private.p).map_err(AgentError::other)?,
-                            // ssh-key 0.6.7 uses "p" here so we need to inline a fixed version:
-                            rsa::BigUint::try_from(&key.private.q).map_err(AgentError::other)?,
-                        ],
-                    )
-                    .map_err(AgentError::other)?;
-                    let mut rng = rand::thread_rng();
+                    let private_key = rsa::PrivateKey::try_from(key).map_err(AgentError::other)?;
+                    let mut rng = rand::rng();
                     let data = &sign_request.data;
 
                     let signature = if sign_request.flags & signature::RSA_SHA2_512 != 0 {
@@ -175,7 +170,12 @@ impl Session for KeyStorage {
     }
 
     async fn remove_identity(&mut self, identity: RemoveIdentity) -> Result<(), AgentError> {
-        let pubkey: PublicKey = identity.credential.key_data().clone().into();
+        let pubkey: PublicKey = identity
+            .credential
+            .key_data()
+            .ok_or(AgentError::Failure)?
+            .clone()
+            .into();
         self.identity_remove(&pubkey)?;
         Ok(())
     }

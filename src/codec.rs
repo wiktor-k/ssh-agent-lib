@@ -58,7 +58,9 @@ where
             return Ok(None);
         }
 
-        let message = Self::Item::decode(&mut bytes)?;
+        let message = Self::Item::decode(
+            &mut ssh_encoding::Decoder::from_bytes(&bytes[..length]).map_err(ProtoError::from)?,
+        )?;
         src.advance(size_of::<u32>() + length);
         Ok(Some(message))
     }

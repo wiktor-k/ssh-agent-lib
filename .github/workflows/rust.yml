@@ -54,6 +54,35 @@ jobs:
       - name: Run unit tests
         run: just tests
 
+  features:
+    name: Feature combinations (shard ${{ matrix.shard }})
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test every distinct combination of crate features
+        shell: bash
+        run: |
+          cargo metadata --format-version 1 --no-deps |
+            jq -er --argjson shard '${{ matrix.shard }}' --argjson jobs '${{ strategy.job-total }}' '
+              .packages[] | select(.name == "ssh-agent-lib") | .features as $features
+              | def implied: $features[.][]? | recurse($features[.][]?);
+                $features | keys | map([null, .])
+              # Skip subsets that explicitly select an already implied feature.
+              | [combinations | map(values) | select(. == (. - [.[] | implied]))]
+              | range($shard; length; $jobs) as $i | .[$i] | join(",")
+            ' |
+            while IFS= read -r features; do
+              echo "::group::Features ${features:-none}"
+              cargo test --no-default-features --features "$features"
+              echo "::endgroup::"
+            done
+
   deps:
     name: Check dependencies
     runs-on: ubuntu-latest

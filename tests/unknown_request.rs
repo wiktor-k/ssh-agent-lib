@@ -1,10 +1,13 @@
+#![cfg(feature = "agent")]
+
 //! Integration test: the agent must reply `SSH_AGENT_FAILURE` to requests of an
 //! unknown type and keep the connection open, instead of dropping it.
 //!
 //! This mirrors the behaviour of OpenSSH's `ssh-agent` and is required by
-//! [draft-miller-ssh-agent-14 § 4.1](https://www.ietf.org/archive/id/draft-miller-ssh-agent-14.html#section-4.1):
+//! [RFC9987 § 5.1](https://www.rfc-editor.org/rfc/rfc9987.html#section-5.1):
 //!
-//! > SSH_AGENT_FAILURE messages are also sent in reply to requests with unknown types.
+//! > SSH_AGENT_FAILURE messages MUST also be sent in reply to requests with
+//! > unknown or unsupported types.
 //!
 //! Some clients (for example Ruby's `net-ssh`) probe the agent with a legacy
 //! `SSH2_AGENT_REQUEST_VERSION` (type 1) message that most agents do not
@@ -85,19 +88,24 @@ fn unknown_request_type_replies_failure_and_keeps_connection_open() {
         .expect("agent must reply instead of closing the connection");
 
     // The response must be an SSH_AGENT_FAILURE (message type 5) with no body.
-    let mut rest = &response[..];
-    let decoded = Response::decode(&mut rest).unwrap();
+    let rest = &response[..];
+    let decoded = Response::decode(&mut ssh_encoding::Decoder::from_bytes(rest).unwrap()).unwrap();
     assert_eq!(decoded, Response::Failure);
     assert_eq!(response[0], 5, "expected SSH_AGENT_FAILURE (5)");
 
     // At the protocol level, the unknown request must decode into a
     // `Request::Unknown` which retains the message type byte *and* the body.
-    let decoded = Request::decode(&mut &request_body[..]).unwrap();
-    let Request::Unknown(message_type, body) = &decoded else {
+    let decoded =
+        Request::decode(&mut ssh_encoding::Decoder::from_bytes(&request_body).unwrap()).unwrap();
+    let Request::Unknown {
+        message_type,
+        payload,
+    } = &decoded
+    else {
         panic!("expected Request::Unknown");
     };
     assert_eq!(*message_type, 1, "expected SSH2_AGENT_REQUEST_VERSION (1)");
-    assert_eq!(body.as_ref(), &[0, 0, 0, 3, b'2', b'.', b'0']);
+    assert_eq!(payload.as_ref(), &[0, 0, 0, 3, b'2', b'.', b'0']);
 
     // The request must encode back to the original wire bytes.
     let mut reencoded = Vec::new();
@@ -109,8 +117,8 @@ fn unknown_request_type_replies_failure_and_keeps_connection_open() {
     Request::RequestIdentities.encode(&mut request).unwrap();
     let response = raw_roundtrip(&mut stream, &request)
         .expect("connection must remain open after an unknown request type");
-    let mut rest = &response[..];
-    let decoded = Response::decode(&mut rest).unwrap();
+    let rest = &response[..];
+    let decoded = Response::decode(&mut ssh_encoding::Decoder::from_bytes(rest).unwrap()).unwrap();
     assert!(matches!(decoded, Response::IdentitiesAnswer(_)));
 
     stream.shutdown(Shutdown::Both).unwrap();

@@ -1,5 +1,5 @@
 use ssh_agent_lib::proto::{extension::MessageExtension, Identity, ProtoError};
-use ssh_encoding::{CheckedSum, Decode, Encode, Reader, Writer};
+use ssh_encoding::{CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 
 pub struct RequestDecryptIdentities;
 
@@ -22,7 +22,7 @@ impl Encode for RequestDecryptIdentities {
 impl Decode for RequestDecryptIdentities {
     type Error = ProtoError;
 
-    fn decode(_reader: &mut impl Reader) -> core::result::Result<Self, Self::Error> {
+    fn decode(_reader: &mut Decoder<impl Reader>) -> core::result::Result<Self, Self::Error> {
         Ok(Self)
     }
 }
@@ -39,7 +39,7 @@ impl MessageExtension for DecryptIdentities {
 impl Decode for DecryptIdentities {
     type Error = ProtoError;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self, Self::Error> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self, Self::Error> {
         let len = u32::decode(reader)?;
         let mut identities = vec![];
 
