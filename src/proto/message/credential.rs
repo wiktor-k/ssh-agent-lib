@@ -51,13 +51,31 @@ impl Decode for PrivateCredential {
         let cert_alg = Algorithm::new_certificate(&alg);
 
         if let Ok(algorithm) = cert_alg {
-            let certificate = reader
+            let certificate: Box<Certificate> = reader
                 .read_prefixed(|reader| {
                     let cert = Certificate::decode(reader)?;
                     Ok::<_, Error>(cert)
                 })?
                 .into();
             let privkey = PrivateKeyData::decode_as(reader, algorithm.clone())?;
+            let matches = match &privkey {
+                #[cfg(feature = "crypto-mldsa-standalone")]
+                PrivateKeyData::MlDsa(key) => {
+                    certificate.public_key().mldsa() == Some(key.public())
+                }
+                #[cfg(feature = "crypto-mldsa44-ed25519")]
+                PrivateKeyData::MlDsa44Ed25519(key) => {
+                    certificate.public_key().mldsa44_ed25519() == Some(&key.public_key()?)
+                }
+                #[cfg(feature = "crypto-mldsa87-p384")]
+                PrivateKeyData::MlDsa87P384(key) => {
+                    certificate.public_key().mldsa87_p384() == Some(&key.public_key())
+                }
+                _ => true,
+            };
+            if !matches {
+                return Err(ssh_key::Error::PublicKey.into());
+            }
             let comment = String::decode(reader)?;
 
             Ok(PrivateCredential::Cert {
