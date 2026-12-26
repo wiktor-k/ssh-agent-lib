@@ -48,7 +48,7 @@ testresult = "0.4.1"
 hex-literal = "0.4.1"
 ssh-key = { version = "0.7", features = ["p256", "rsa"] }
 const-str = "1"
-rstest = "0.26.1"
+rstest = "0.29.1"
 clap = { version = "4.5.61", features = ["derive"] }
 secrecy = "0.10.3"
 
